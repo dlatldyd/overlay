@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OBS LoL Match Overlay</title>
+  <style>
+    :root {
+      --text: #ffffff;
+      --shadow: rgba(0, 0, 0, 0.65);
+      --panel-bg: rgba(20, 20, 20, 0.82);
+      --box-bg: rgba(0, 0, 0, 0.38);
+      --border: rgba(255, 255, 255, 0.16);
+      --input-bg: rgba(255, 255, 255, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+      font-family: Arial, "맑은 고딕", "Malgun Gothic", sans-serif;
+      color: var(--text);
+    }
+
+    body {
+      position: relative;
+    }
+
+    .overlay-root {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .scoreboard {
+      position: absolute;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: stretch;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 22px;
+      background: rgba(0, 0, 0, 0.12);
+      backdrop-filter: blur(4px);
+      pointer-events: none;
+    }
+
+    .team-box,
+    .center-box {
+      min-height: 88px;
+      border-radius: 18px;
+      background: var(--box-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .team-box {
+      min-width: 250px;
+      padding: 14px 18px;
+      gap: 14px;
+      justify-content: space-between;
+    }
+
+    .team-name {
+      font-size: 34px;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: 0.5px;
+      text-shadow: 0 2px 10px var(--shadow);
+      white-space: nowrap;
+    }
+
+    .team-score {
+      min-width: 52px;
+      text-align: center;
+      font-size: 42px;
+      font-weight: 900;
+      line-height: 1;
+      text-shadow: 0 2px 10px var(--shadow);
+    }
+
+    .center-box {
+      min-width: 240px;
+      padding: 10px 18px;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .set-label {
+      font-size: 18px;
+      font-weight: 700;
+      opacity: 0.92;
+      text-shadow: 0 2px 8px var(--shadow);
+    }
+
+    .game-time {
+      font-size: 48px;
+      font-weight: 900;
+      line-height: 1;
+      letter-spacing: 1px;
+      text-shadow: 0 2px 12px var(--shadow);
+      white-space: nowrap;
+    }
+
+    .control-panel {
+      position: absolute;
+      right: 24px;
+      top: 24px;
+      width: 420px;
+      max-width: calc(100vw - 48px);
+      padding: 16px;
+      border-radius: 20px;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+      backdrop-filter: blur(10px);
+      pointer-events: auto;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .control-panel.hidden {
+      opacity: 0;
+      transform: translateY(-8px);
+      pointer-events: none;
+    }
+
+    .panel-title {
+      margin: 0 0 14px;
+      font-size: 20px;
+      font-weight: 800;
+    }
+
+    .section {
+      margin-bottom: 14px;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-title {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 800;
+      opacity: 0.95;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .row:last-child {
+      margin-bottom: 0;
+    }
+
+    .grow {
+      flex: 1;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      background: var(--input-bg);
+      color: #fff;
+      outline: none;
+      font-size: 15px;
+    }
+
+    input::placeholder {
+      color: rgba(255, 255, 255, 0.45);
+    }
+
+    button {
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+
+    button:hover {
+      background: rgba(255, 255, 255, 0.14);
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .hint {
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.72);
+    }
+
+    .mini {
+      font-size: 12px;
+      opacity: 0.78;
+    }
+  </style>
+</head>
+<body>
+  <div class="overlay-root">
+    <div class="scoreboard">
+      <div class="team-box">
+        <div id="leftTeamName" class="team-name">T1</div>
+        <div id="leftTeamScore" class="team-score">0</div>
+      </div>
+
+      <div class="center-box">
+        <div id="setLabel" class="set-label">SET 1 · BO5</div>
+        <div id="gameTime" class="game-time">00:00</div>
+      </div>
+
+      <div class="team-box">
+        <div id="rightTeamScore" class="team-score">0</div>
+        <div id="rightTeamName" class="team-name">GEN</div>
+      </div>
+    </div>
+
+    <div id="controlPanel" class="control-panel">
+      <h1 class="panel-title">롤 경기시간 오버레이 제어판</h1>
+
+      <div class="section">
+        <div class="section-title">팀 / 세트 정보</div>
+        <div class="row">
+          <input id="leftTeamInput" class="grow" type="text" placeholder="왼쪽 팀명" value="T1" />
+          <input id="rightTeamInput" class="grow" type="text" placeholder="오른쪽 팀명" value="GEN" />
+        </div>
+        <div class="row">
+          <input id="leftScoreInput" class="grow" type="number" min="0" step="1" value="0" />
+          <input id="rightScoreInput" class="grow" type="number" min="0" step="1" value="0" />
+        </div>
+        <div class="row">
+          <input id="currentSetInput" class="grow" type="number" min="1" step="1" value="1" />
+          <select id="matchTypeSelect" class="grow">
+            <option value="BO1">BO1</option>
+            <option value="BO3">BO3</option>
+            <option value="BO5" selected>BO5</option>
+          </select>
+        </div>
+        <div class="row">
+          <button id="applyInfoBtn" class="grow">정보 적용</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">경기 시간 제어</div>
+        <div class="row">
+          <button id="startBtn" class="grow">시작</button>
+          <button id="pauseBtn" class="grow">일시정지</button>
+          <button id="resetBtn" class="grow">리셋</button>
+        </div>
+        <div class="row">
+          <button id="minus10Btn" class="grow">-10초</button>
+          <button id="plus10Btn" class="grow">+10초</button>
+        </div>
+        <div class="row">
+          <button id="minus60Btn" class="grow">-1분</button>
+          <button id="plus60Btn" class="grow">+1분</button>
+        </div>
+        <div class="row">
+          <input id="manualMinuteInput" class="grow" type="number" min="0" step="1" placeholder="분" />
+          <input id="manualSecondInput" class="grow" type="number" min="0" max="59" step="1" placeholder="초" />
+          <button id="setTimeBtn">시간설정</button>
+        </div>
+        <div class="hint">
+          단축키: <b>Space</b> 시작/정지, <b>R</b> 리셋, <b>←</b> -10초, <b>→</b> +10초,
+          <b>↓</b> -1분, <b>↑</b> +1분, <b>H</b> 제어판 숨김/표시
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-title">빠른 점수 조절</div>
+        <div class="row">
+          <button id="leftScoreMinusBtn" class="grow">왼쪽 -1</button>
+          <button id="leftScorePlusBtn" class="grow">왼쪽 +1</button>
+        </div>
+        <div class="row">
+          <button id="rightScoreMinusBtn" class="grow">오른쪽 -1</button>
+          <button id="rightScorePlusBtn" class="grow">오른쪽 +1</button>
+        </div>
+        <div class="row">
+          <button id="setMinusBtn" class="grow">세트 -1</button>
+          <button id="setPlusBtn" class="grow">세트 +1</button>
+        </div>
+        <div class="hint mini">
+          실제 송출할 땐 H 눌러서 제어판 숨기고 쓰면 됨.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "lol_obs_overlay_state_v1";
+
+    const state = {
+      leftTeam: "T1",
+      rightTeam: "GEN",
+      leftScore: 0,
+      rightScore: 0,
+      currentSet: 1,
+      matchType: "BO5",
+      seconds: 0,
+      running: false,
+      panelVisible: true
+    };
+
+    let timerId = null;
+
+    const el = {
+      leftTeamName: document.getElementById("leftTeamName"),
+      rightTeamName: document.getElementById("rightTeamName"),
+      leftTeamScore: document.getElementById("leftTeamScore"),
+      rightTeamScore: document.getElementById("rightTeamScore"),
+      setLabel: document.getElementById("setLabel"),
+      gameTime: document.getElementById("gameTime"),
+      controlPanel: document.getElementById("controlPanel"),
+
+      leftTeamInput: document.getElementById("leftTeamInput"),
+      rightTeamInput: document.getElementById("rightTeamInput"),
+      leftScoreInput: document.getElementById("leftScoreInput"),
+      rightScoreInput: document.getElementById("rightScoreInput"),
+      currentSetInput: document.getElementById("currentSetInput"),
+      matchTypeSelect: document.getElementById("matchTypeSelect"),
+      manualMinuteInput: document.getElementById("manualMinuteInput"),
+      manualSecondInput: document.getElementById("manualSecondInput"),
+
+      applyInfoBtn: document.getElementById("applyInfoBtn"),
+      startBtn: document.getElementById("startBtn"),
+      pauseBtn: document.getElementById("pauseBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      minus10Btn: document.getElementById("minus10Btn"),
+      plus10Btn: document.getElementById("plus10Btn"),
+      minus60Btn: document.getElementById("minus60Btn"),
+      plus60Btn: document.getElementById("plus60Btn"),
+      setTimeBtn: document.getElementById("setTimeBtn"),
+
+      leftScoreMinusBtn: document.getElementById("leftScoreMinusBtn"),
+      leftScorePlusBtn: document.getElementById("leftScorePlusBtn"),
+      rightScoreMinusBtn: document.getElementById("rightScoreMinusBtn"),
+      rightScorePlusBtn: document.getElementById("rightScorePlusBtn"),
+      setMinusBtn: document.getElementById("setMinusBtn"),
+      setPlusBtn: document.getElementById("setPlusBtn")
+    };
+
+    function clampNumber(value, min = 0) {
+      const n = Number(value);
+      if (Number.isNaN(n)) return min;
+      return Math.max(min, Math.floor(n));
+    }
+
+    function formatTime(totalSeconds) {
+      const safe = Math.max(0, Math.floor(totalSeconds));
+      const minutes = Math.floor(safe / 60);
+      const seconds = safe % 60;
+      return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function loadState() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (!saved) return;
+
+      try {
+        const parsed = JSON.parse(saved);
+        state.leftTeam = parsed.leftTeam ?? state.leftTeam;
+        state.rightTeam = parsed.rightTeam ?? state.rightTeam;
+        state.leftScore = clampNumber(parsed.leftScore, 0);
+        state.rightScore = clampNumber(parsed.rightScore, 0);
+        state.currentSet = clampNumber(parsed.currentSet, 1);
+        state.matchType = parsed.matchType ?? state.matchType;
+        state.seconds = clampNumber(parsed.seconds, 0);
+        state.running = Boolean(parsed.running);
+        state.panelVisible = parsed.panelVisible !== false;
+      } catch (e) {
+        console.warn("저장된 상태를 불러오지 못했습니다.", e);
+      }
+    }
+
+    function syncInputsFromState() {
+      el.leftTeamInput.value = state.leftTeam;
+      el.rightTeamInput.value = state.rightTeam;
+      el.leftScoreInput.value = state.leftScore;
+      el.rightScoreInput.value = state.rightScore;
+      el.currentSetInput.value = state.currentSet;
+      el.matchTypeSelect.value = state.matchType;
+      el.manualMinuteInput.value = Math.floor(state.seconds / 60);
+      el.manualSecondInput.value = state.seconds % 60;
+    }
+
+    function render() {
+      el.leftTeamName.textContent = state.leftTeam || "LEFT";
+      el.rightTeamName.textContent = state.rightTeam || "RIGHT";
+      el.leftTeamScore.textContent = state.leftScore;
+      el.rightTeamScore.textContent = state.rightScore;
+      el.setLabel.textContent = `SET ${state.currentSet} · ${state.matchType}`;
+      el.gameTime.textContent = formatTime(state.seconds);
+
+      if (state.panelVisible) {
+        el.controlPanel.classList.remove("hidden");
+      } else {
+        el.controlPanel.classList.add("hidden");
+      }
+    }
+
+    function applyInfoFromInputs() {
+      state.leftTeam = el.leftTeamInput.value.trim() || "LEFT";
+      state.rightTeam = el.rightTeamInput.value.trim() || "RIGHT";
+      state.leftScore = clampNumber(el.leftScoreInput.value, 0);
+      state.rightScore = clampNumber(el.rightScoreInput.value, 0);
+      state.currentSet = clampNumber(el.currentSetInput.value, 1);
+      state.matchType = el.matchTypeSelect.value || "BO5";
+      saveState();
+      render();
+    }
+
+    function setSeconds(newSeconds) {
+      state.seconds = Math.max(0, Math.floor(newSeconds));
+      el.manualMinuteInput.value = Math.floor(state.seconds / 60);
+      el.manualSecondInput.value = state.seconds % 60;
+      saveState();
+      render();
+    }
+
+    function adjustSeconds(delta) {
+      setSeconds(state.seconds + delta);
+    }
+
+    function startTimer() {
+      if (state.running) return;
+      state.running = true;
+      timerId = setInterval(() => {
+        state.seconds += 1;
+        saveState();
+        render();
+      }, 1000);
+      saveState();
+      render();
+    }
+
+    function stopTimer() {
+      state.running = false;
+      if (timerId) {
+        clearInterval(timerId);
+        timerId = null;
+      }
+      saveState();
+      render();
+    }
+
+    function resetTimer() {
+      stopTimer();
+      setSeconds(0);
+    }
+
+    function toggleTimer() {
+      if (state.running) {
+        stopTimer();
+      } else {
+        startTimer();
+      }
+    }
+
+    function setManualTime() {
+      const minute = clampNumber(el.manualMinuteInput.value, 0);
+      const secondRaw = Number(el.manualSecondInput.value);
+      const second = Number.isNaN(secondRaw) ? 0 : Math.min(59, Math.max(0, Math.floor(secondRaw)));
+      setSeconds((minute * 60) + second);
+    }
+
+    function changeScore(side, delta) {
+      if (side === "left") {
+        state.leftScore = Math.max(0, state.leftScore + delta);
+        el.leftScoreInput.value = state.leftScore;
+      } else {
+        state.rightScore = Math.max(0, state.rightScore + delta);
+        el.rightScoreInput.value = state.rightScore;
+      }
+      saveState();
+      render();
+    }
+
+    function changeSet(delta) {
+      state.currentSet = Math.max(1, state.currentSet + delta);
+      el.currentSetInput.value = state.currentSet;
+      saveState();
+      render();
+    }
+
+    function togglePanel() {
+      state.panelVisible = !state.panelVisible;
+      saveState();
+      render();
+    }
+
+    function bindEvents() {
+      el.applyInfoBtn.addEventListener("click", applyInfoFromInputs);
+
+      el.startBtn.addEventListener("click", startTimer);
+      el.pauseBtn.addEventListener("click", stopTimer);
+      el.resetBtn.addEventListener("click", resetTimer);
+
+      el.minus10Btn.addEventListener("click", () => adjustSeconds(-10));
+      el.plus10Btn.addEventListener("click", () => adjustSeconds(10));
+      el.minus60Btn.addEventListener("click", () => adjustSeconds(-60));
+      el.plus60Btn.addEventListener("click", () => adjustSeconds(60));
+
+      el.setTimeBtn.addEventListener("click", setManualTime);
+
+      el.leftScoreMinusBtn.addEventListener("click", () => changeScore("left", -1));
+      el.leftScorePlusBtn.addEventListener("click", () => changeScore("left", 1));
+      el.rightScoreMinusBtn.addEventListener("click", () => changeScore("right", -1));
+      el.rightScorePlusBtn.addEventListener("click", () => changeScore("right", 1));
+      el.setMinusBtn.addEventListener("click", () => changeSet(-1));
+      el.setPlusBtn.addEventListener("click", () => changeSet(1));
+
+      document.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
+
+        if (e.code === "Space") {
+          e.preventDefault();
+          toggleTimer();
+          return;
+        }
+
+        if (key === "r") {
+          resetTimer();
+          return;
+        }
+
+        if (key === "h") {
+          togglePanel();
+          return;
+        }
+
+        if (e.key === "ArrowLeft") {
+          adjustSeconds(-10);
+          return;
+        }
+
+        if (e.key === "ArrowRight") {
+          adjustSeconds(10);
+          return;
+        }
+
+        if (e.key === "ArrowDown") {
+          adjustSeconds(-60);
+          return;
+        }
+
+        if (e.key === "ArrowUp") {
+          adjustSeconds(60);
+          return;
+        }
+      });
+    }
+
+    loadState();
+    syncInputsFromState();
+    render();
+    bindEvents();
+
+    if (state.running) {
+      startTimer();
+    }
+  </script>
+</body>
+</html>
